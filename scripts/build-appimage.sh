@@ -18,7 +18,17 @@ version="$(jq -er '.version' "$meta")"
 download() {
     local url="$1" digest="$2" dest="$3"
     [[ "$url" == https://* && "$digest" =~ ^[0-9a-f]{64}$ ]]
-    curl --fail --silent --show-error --location --retry 4 --proto '=https' --proto-redir '=https' -o "$dest" "$url"
+    local -a opts=(--fail --silent --show-error --location --retry 3 --connect-timeout 20 --max-time 600 --proto '=https' --proto-redir '=https')
+    echo "Downloading $url"
+    if ! curl "${opts[@]}" -o "$dest" "$url"; then
+        if [[ "$url" == https://cdn.openttd.org/* ]]; then
+            local mirror="https://ftpmirror2.infania.net/sites/cdn.openttd.org/${url#https://cdn.openttd.org/}"
+            echo "Official CDN unavailable; trying mirror $mirror"
+            curl "${opts[@]}" -o "$dest" "$mirror"
+        else
+            return 1
+        fi
+    fi
     printf '%s  %s\n' "$digest" "$dest" | sha256sum -c -
 }
 download "$(jq -er '.binary.url' "$meta")" "$(jq -er '.binary.sha256' "$meta")" "$work/binary.tar.xz"
@@ -34,7 +44,12 @@ test -d "$game/baseset"
 icon="$(find "$game" -type f -iname 'openttd.png' | sort | head -n 1)"
 if [[ -z "$icon" ]]; then
     svg="$(find "$game" -type f -iname 'openttd.svg' | sort | head -n 1)"
-    test -n "$svg"
+    if [[ -z "$svg" ]]; then
+        mkdir "$work/source"
+        tar -xJf "$source" --strip-components=1 -C "$work/source"
+        svg="$work/source/media/openttd.svg"
+    fi
+    test -f "$svg"
     rsvg-convert -w 256 -h 256 "$svg" > "$app/openttd-$channel.png"
 else
     cp "$icon" "$app/openttd-$channel.png"
@@ -56,7 +71,7 @@ EOF
 sed "s/@CHANNEL@/$channel/g" "$root/assets/AppRun" > "$app/AppRun"
 chmod 755 "$app/AppRun"
 # Verify dynamic linkage and version without depending on FUSE or a display.
-"$app/AppRun" -h > "$work/help.txt" 2>&1
+"$app/AppRun" -h > "$work/help.txt" 2>&1 || { cat "$work/help.txt"; exit 1; }
 grep -i openttd "$work/help.txt"
 tool="$work/appimagetool"
 download "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage" "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0" "$tool"
@@ -66,7 +81,7 @@ ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$tool" "$app" "$image"
 chmod 755 "$image"
 # Smoke test the actual image with an isolated home.
 mkdir "$work/home"
-HOME="$work/home" XDG_CONFIG_HOME="$work/home/config" XDG_DATA_HOME="$work/home/data" APPIMAGE_EXTRACT_AND_RUN=1 "$image" -h > "$work/image-help.txt" 2>&1
+HOME="$work/home" XDG_CONFIG_HOME="$work/home/config" XDG_DATA_HOME="$work/home/data" APPIMAGE_EXTRACT_AND_RUN=1 "$image" -h > "$work/image-help.txt" 2>&1 || { cat "$work/image-help.txt"; exit 1; }
 grep -i openttd "$work/image-help.txt"
 cp "$meta" "$out/upstream-$channel-$version.json"
 (cd "$out"; sha256sum "$(basename "$image")" "$(basename "$source")" > "SHA256SUMS-$channel-$version.txt")

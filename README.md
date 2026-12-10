@@ -36,7 +36,7 @@ Install the dependencies listed in [the workflow](.github/workflows/build.yml), 
     bash scripts/build-appimage.sh testing
     bash scripts/build-appimage.sh nightly
 
-Results are written to `dist/`. The script discovers binaries and source archives through the official OpenTTD CDN manifests and verifies SHA-256 before unpacking. It preserves the upstream archive layout and tests the AppImage using extract-and-run mode. A graphical play test is not part of CI. The generic binary may still require system libraries; this is not a guarantee of compatibility with every Linux distribution.
+Results are written to `dist/`. The script discovers binaries and source archives through the official OpenTTD download pages and verifies SHA-256 before unpacking (a mirror is tried if the CDN download fails). It preserves the upstream archive layout and tests the AppImage using extract-and-run mode. A graphical play test is not part of CI. The generic binary may still require system libraries; this is not a guarantee of compatibility with every Linux distribution.
 
 If FUSE is unavailable, use `APPIMAGE_EXTRACT_AND_RUN=1 ./OpenTTD-*.AppImage` (replace the wildcard with the actual filename if multiple images are installed).
 
