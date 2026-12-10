@@ -7,8 +7,8 @@ on:
       - 'assets/**'
       - '.github/workflows/build.yml'
   schedule:
-    - cron: '23 * * * *'
-    - cron: '41 5 * * *'
+    - cron: '0 0,12 * * *'
+      timezone: 'Europe/Paris'
   workflow_dispatch:
     inputs:
       channel:
@@ -40,14 +40,10 @@ jobs:
         id: select
         env:
           EVENT: ${{ github.event_name }}
-          SCHEDULE: ${{ github.event.schedule }}
           REQUESTED: ${{ inputs.channel }}
         run: |
           enabled=true
-          if [[ "$EVENT" == schedule ]]; then
-            if [[ "$SCHEDULE" == '41 5 * * *' && "$CHANNEL" != nightly ]]; then enabled=false; fi
-            if [[ "$SCHEDULE" == '23 * * * *' && "$CHANNEL" == nightly ]]; then enabled=false; fi
-          elif [[ "$EVENT" == workflow_dispatch && "$REQUESTED" != all && "$REQUESTED" != "$CHANNEL" ]]; then
+          if [[ "$EVENT" == workflow_dispatch && "$REQUESTED" != all && "$REQUESTED" != "$CHANNEL" ]]; then
             enabled=false
           fi
           echo "enabled=$enabled" >> "$GITHUB_OUTPUT"
