@@ -18,7 +18,7 @@ Stable uses the normal OpenTTD user directories. Testing and nightly use separat
 
 ## Gear Lever
 
-Import the desired AppImage. In Update Management, choose GitHub, repository `coffeecore/OpenTTD-AppImage`, then use the corresponding pattern:
+Import the desired AppImage into Gear Lever. The AppImage embeds its GitHub update information and channel-specific zsync pattern, so manual configuration is normally unnecessary. Older downloads without embedded metadata can be replaced by the updated AppImage from Releases. For manual fallback, choose GitHub, repository `coffeecore/OpenTTD-AppImage`, then use the corresponding pattern:
 
 | Channel | Release file name | Allow pre-releases |
 | --- | --- | --- |
@@ -26,7 +26,7 @@ Import the desired AppImage. In Update Management, choose GitHub, repository `co
 | Testing | `OpenTTD-testing-*-x86_64.AppImage` | Yes |
 | Nightly | `OpenTTD-nightly-*-x86_64.AppImage` | Yes |
 
-Gear Lever checks recent releases when pre-releases are enabled. If a very old testing release falls outside its search window, download that channel manually from Releases.
+Stable embeds the GitHub `latest` scope; testing and nightly embed `latest-all` with separate filename patterns. Gear Lever checks recent releases when pre-releases are enabled. Other update clients may handle pre-release scopes differently. If a very old testing release falls outside its search window, download that channel manually from Releases.
 
 ## Build locally (Ubuntu 24.04)
 
@@ -42,7 +42,7 @@ If FUSE is unavailable, use `APPIMAGE_EXTRACT_AND_RUN=1 ./OpenTTD-*.AppImage` (r
 
 ## Automation
 
-The workflow checks upstream on a schedule, on changes to packaging files, and via manual dispatch from the Actions tab. It skips already published versions. Stable and testing versions are retained; only old nightly releases created by this project are pruned. GitHub may disable schedules after prolonged repository inactivity. Re-enable them from Actions if needed.
+The workflow checks upstream on a schedule, on changes to packaging files, and via manual dispatch from the Actions tab. It skips already published versions with complete AppImage and zsync assets. Existing releases missing the zsync sidecar are rebuilt and their assets replaced. Stable and testing versions are retained; only old nightly releases created by this project are pruned. GitHub may disable schedules after prolonged repository inactivity. Re-enable them from Actions if needed.
 
 ## License and upstream
 

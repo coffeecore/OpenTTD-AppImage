@@ -77,12 +77,38 @@ tool="$work/appimagetool"
 download "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage" "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0" "$tool"
 chmod 755 "$tool"
 image="$out/OpenTTD-$channel-$version-x86_64.AppImage"
-ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$tool" "$app" "$image"
+release_scope=latest
+[[ "$channel" == stable ]] || release_scope=latest-all
+update_info="gh-releases-zsync|coffeecore|OpenTTD-AppImage|$release_scope|OpenTTD-$channel-*-x86_64.AppImage.zsync"
+ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$tool" --updateinformation "$update_info" "$app" "$image"
 chmod 755 "$image"
+# Fail before publication if the runtime metadata or zsync sidecar is missing.
+actual_update_info="$("$image" --appimage-updateinformation)"
+[[ "$actual_update_info" == "$update_info" ]]
+test -s "$image.zsync"
+python3 - "$image" <<'PYTHON'
+import hashlib
+import pathlib
+import sys
+image = pathlib.Path(sys.argv[1])
+with open(str(image) + ".zsync", "rb") as stream:
+    header = {}
+    for line in stream:
+        if not line.strip():
+            break
+        key, value = line.decode("ascii").strip().split(":", 1)
+        header[key] = value.strip()
+assert header["Filename"] == image.name, header
+assert int(header["Length"]) == image.stat().st_size, header
+with image.open("rb") as stream:
+    assert header["SHA-1"].lower() == hashlib.file_digest(stream, "sha1").hexdigest()
+print("zsync filename, length and SHA-1 verified")
+PYTHON
+echo "Embedded update information: $actual_update_info"
 # Smoke test the actual image with an isolated home.
 mkdir "$work/home"
 HOME="$work/home" XDG_CONFIG_HOME="$work/home/config" XDG_DATA_HOME="$work/home/data" APPIMAGE_EXTRACT_AND_RUN=1 "$image" -h > "$work/image-help.txt" 2>&1 || { cat "$work/image-help.txt"; exit 1; }
 grep -i openttd "$work/image-help.txt"
 cp "$meta" "$out/upstream-$channel-$version.json"
-(cd "$out"; sha256sum "$(basename "$image")" "$(basename "$source")" > "SHA256SUMS-$channel-$version.txt")
+(cd "$out"; sha256sum "$(basename "$image")" "$(basename "$image.zsync")" "$(basename "$source")" > "SHA256SUMS-$channel-$version.txt")
 echo "Built $image"
