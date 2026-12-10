@@ -83,9 +83,24 @@ update_info="gh-releases-zsync|coffeecore|OpenTTD-AppImage|$release_scope|OpenTT
 ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$tool" --updateinformation "$update_info" "$app" "$image"
 chmod 755 "$image"
 # Fail before publication if the runtime metadata or zsync sidecar is missing.
-actual_update_info="$("$image" --appimage-updateinformation)"
-[[ "$actual_update_info" == "$update_info" ]]
-test -s "$image.zsync"
+# Read the ELF section directly, as update managers do; no runtime invocation.
+readelf --string-dump=.upd_info "$image" > "$work/update-info.txt"
+cat "$work/update-info.txt"
+actual_update_info="$(sed -n 's/^ *\[ *0\]  *//p' "$work/update-info.txt")"
+if [[ "$actual_update_info" != "$update_info" ]]; then
+    printf 'Update metadata mismatch: expected %s, got %s\n' "$update_info" "$actual_update_info" >&2
+    exit 1
+fi
+# Explicit output and relative input ensure a portable Filename/URL in the header.
+# Some zsyncmake versions write the automatic sidecar in the working directory.
+(
+    cd "$out"
+    zsyncmake -u "$(basename "$image")" -o "$(basename "$image").zsync" "$(basename "$image")"
+)
+if [[ ! -s "$image.zsync" ]]; then
+    echo "Missing zsync sidecar: $image.zsync" >&2
+    exit 1
+fi
 python3 - "$image" <<'PYTHON'
 import hashlib
 import pathlib
@@ -99,6 +114,7 @@ with open(str(image) + ".zsync", "rb") as stream:
         key, value = line.decode("ascii").strip().split(":", 1)
         header[key] = value.strip()
 assert header["Filename"] == image.name, header
+assert header["URL"] == image.name, header
 assert int(header["Length"]) == image.stat().st_size, header
 with image.open("rb") as stream:
     assert header["SHA-1"].lower() == hashlib.file_digest(stream, "sha1").hexdigest()

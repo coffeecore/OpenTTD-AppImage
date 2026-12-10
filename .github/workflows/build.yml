@@ -57,7 +57,7 @@ jobs:
         if: steps.select.outputs.enabled == 'true'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends zsync jq curl xz-utils librsvg2-bin libfuse2t64 libsdl2-2.0-0 libfontconfig1 libfreetype6 libfluidsynth3 libcurl4t64 libicu74 libpng16-16t64 liblzma5 libzstd1 libgl1 libasound2t64
+          sudo apt-get install -y --no-install-recommends binutils zsync jq curl xz-utils librsvg2-bin libfuse2t64 libsdl2-2.0-0 libfontconfig1 libfreetype6 libfluidsynth3 libcurl4t64 libicu74 libpng16-16t64 liblzma5 libzstd1 libgl1 libasound2t64
       - name: Check upstream and publish
         if: steps.select.outputs.enabled == 'true'
         run: bash scripts/publish.sh "$CHANNEL"
