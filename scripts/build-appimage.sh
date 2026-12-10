@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+set -euo pipefail
+export LC_ALL=C
+root="$(cd -- "$(dirname -- "$0")/.." && pwd)"
+channel="${1:?Usage: build-appimage.sh stable|testing|nightly [metadata.json]}"
+case "$channel" in stable|testing|nightly) ;; *) exit 2 ;; esac
+[[ "$(uname -m)" == x86_64 ]] || { echo "x86_64 host required" >&2; exit 1; }
+work="$(mktemp -d)"
+trap 'rm -rf -- "$work"' EXIT
+out="$root/dist"
+mkdir -p "$out"
+if [[ $# -ge 2 ]]; then cp -- "$2" "$work/meta.json"; else python3 "$root/scripts/discover.py" "$channel" > "$work/meta.json"; fi
+meta="$work/meta.json"
+[[ "$(jq -r '.channel' "$meta")" == "$channel" ]]
+version="$(jq -er '.version' "$meta")"
+[[ "$version" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]]
+download() {
+    local url="$1" digest="$2" dest="$3"
+    [[ "$url" == https://* && "$digest" =~ ^[0-9a-f]{64}$ ]]
+    curl --fail --silent --show-error --location --retry 4 --proto '=https' --proto-redir '=https' -o "$dest" "$url"
+    printf '%s  %s\n' "$digest" "$dest" | sha256sum -c -
+}
+download "$(jq -er '.binary.url' "$meta")" "$(jq -er '.binary.sha256' "$meta")" "$work/binary.tar.xz"
+source="$out/openttd-$version-source.tar.xz"
+download "$(jq -er '.source.url' "$meta")" "$(jq -er '.source.sha256' "$meta")" "$source"
+app="$work/OpenTTD.AppDir"
+mkdir -p "$app/usr/opt/openttd"
+tar -xJf "$work/binary.tar.xz" --strip-components=1 -C "$app/usr/opt/openttd"
+game="$app/usr/opt/openttd"
+test -x "$game/openttd"
+test -d "$game/baseset"
+# Keep the entire upstream layout, including bundled libraries and notices.
+icon="$(find "$game" -type f -iname 'openttd.png' | sort | head -n 1)"
+if [[ -z "$icon" ]]; then
+    svg="$(find "$game" -type f -iname 'openttd.svg' | sort | head -n 1)"
+    test -n "$svg"
+    rsvg-convert -w 256 -h 256 "$svg" > "$app/openttd-$channel.png"
+else
+    cp "$icon" "$app/openttd-$channel.png"
+fi
+cp "$app/openttd-$channel.png" "$app/.DirIcon"
+name=OpenTTD
+[[ "$channel" == stable ]] || name="OpenTTD (${channel^})"
+cat > "$app/openttd-$channel.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=$name
+Comment=Transport simulation game
+Exec=openttd
+Icon=openttd-$channel
+Terminal=false
+Categories=Game;Simulation;
+X-AppImage-Version=$version
+EOF
+sed "s/@CHANNEL@/$channel/g" "$root/assets/AppRun" > "$app/AppRun"
+chmod 755 "$app/AppRun"
+# Verify dynamic linkage and version without depending on FUSE or a display.
+"$app/AppRun" -h > "$work/help.txt" 2>&1
+grep -i openttd "$work/help.txt"
+tool="$work/appimagetool"
+download "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage" "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0" "$tool"
+chmod 755 "$tool"
+image="$out/OpenTTD-$channel-$version-x86_64.AppImage"
+ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$tool" "$app" "$image"
+chmod 755 "$image"
+# Smoke test the actual image with an isolated home.
+mkdir "$work/home"
+HOME="$work/home" XDG_CONFIG_HOME="$work/home/config" XDG_DATA_HOME="$work/home/data" APPIMAGE_EXTRACT_AND_RUN=1 "$image" -h > "$work/image-help.txt" 2>&1
+grep -i openttd "$work/image-help.txt"
+cp "$meta" "$out/upstream-$channel-$version.json"
+(cd "$out"; sha256sum "$(basename "$image")" "$(basename "$source")" > "SHA256SUMS-$channel-$version.txt")
+echo "Built $image"

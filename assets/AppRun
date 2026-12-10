@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+set -euo pipefail
+here="$(cd -- "$(dirname -- "$0")" && pwd)"
+game="$here/usr/opt/openttd"
+channel="@CHANNEL@"
+export LD_LIBRARY_PATH="$game/lib:$game/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+if [[ "$channel" != stable ]]; then
+    # Keep experimental saves/config/content separate, including legacy ~/.openttd.
+    profile="${XDG_DATA_HOME:-$HOME/.local/share}/openttd-appimage/$channel"
+    mkdir -p "$profile/home" "$profile/config" "$profile/data"
+    export HOME="$profile/home" XDG_CONFIG_HOME="$profile/config" XDG_DATA_HOME="$profile/data"
+fi
+# Do not cd: keep caller-relative paths working. OpenTTD finds resources beside its executable.
+exec "$game/openttd" "$@"

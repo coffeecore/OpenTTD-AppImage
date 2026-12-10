@@ -1,0 +1,63 @@
+name: Build OpenTTD AppImages
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/**'
+      - 'assets/**'
+      - '.github/workflows/build.yml'
+  schedule:
+    - cron: '23 * * * *'
+    - cron: '41 5 * * *'
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Channel to check
+        type: choice
+        options: [all, stable, testing, nightly]
+        default: all
+permissions:
+  contents: read
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [stable, testing, nightly]
+    concurrency:
+      group: openttd-package-${{ matrix.channel }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      CHANNEL: ${{ matrix.channel }}
+    steps:
+      - name: Select channel
+        id: select
+        env:
+          EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+          REQUESTED: ${{ inputs.channel }}
+        run: |
+          enabled=true
+          if [[ "$EVENT" == schedule ]]; then
+            if [[ "$SCHEDULE" == '41 5 * * *' && "$CHANNEL" != nightly ]]; then enabled=false; fi
+            if [[ "$SCHEDULE" == '23 * * * *' && "$CHANNEL" == nightly ]]; then enabled=false; fi
+          elif [[ "$EVENT" == workflow_dispatch && "$REQUESTED" != all && "$REQUESTED" != "$CHANNEL" ]]; then
+            enabled=false
+          fi
+          echo "enabled=$enabled" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.select.outputs.enabled == 'true'
+      - name: Install packaging and runtime dependencies
+        if: steps.select.outputs.enabled == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-yaml jq curl xz-utils librsvg2-bin libfuse2t64 libsdl2-2.0-0 libfontconfig1 libfreetype6 libfluidsynth3 libcurl4t64 libicu74 libpng16-16t64 liblzma5 libzstd1 libgl1 libasound2t64
+      - name: Check upstream and publish
+        if: steps.select.outputs.enabled == 'true'
+        run: bash scripts/publish.sh "$CHANNEL"
